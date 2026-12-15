@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   CreditCard,
+  Download,
   Eye,
   FileText,
   Printer,
@@ -14,13 +15,16 @@ import { EmptyState } from '../components/common/EmptyState';
 import { Modal } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { useHRC } from '../context/HRCContext';
+import { calculateItemTotal } from '../utils/calculations';
+import { exportToCsv } from '../utils/csvExport';
 import { getDateRangeBounds, isWithinDateBounds } from '../utils/dateFilters';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
 
 export function InvoicesPage() {
   const { state, retryOrSettleInvoice } = useHRC();
+  const [searchParams] = useSearchParams();
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('invoice') || '');
   const [statusFilter, setStatusFilter] = useState('All');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -84,6 +88,27 @@ export function InvoicesPage() {
     setStatusFilter('All');
     setStartDate('');
     setEndDate('');
+  };
+
+  const handleDownloadInvoice = (inv) => {
+    exportToCsv(
+      `${inv.invoiceNumber}-invoice`,
+      ['Invoice #', 'Customer', 'Unit', 'Item', 'Qty', 'Unit Price', 'Line Total', 'Subtotal', 'Discount', 'Tax', 'Grand Total', 'Status'],
+      inv.items.map((item) => [
+        inv.invoiceNumber,
+        inv.customerName,
+        inv.sourceLabel || 'Counter',
+        item.name,
+        item.quantity,
+        item.unitPrice,
+        calculateItemTotal(item.quantity, item.unitPrice),
+        inv.subtotal,
+        inv.discountAmount,
+        inv.taxAmount,
+        inv.grandTotal,
+        inv.paymentStatus,
+      ])
+    );
   };
 
   const hasFilters = search || statusFilter !== 'All' || startDate || endDate;
@@ -272,6 +297,14 @@ export function InvoicesPage() {
                 </Link>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadInvoice(viewingInvoice)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download CSV
+                </button>
                 <button
                   type="button"
                   onClick={() => window.print()}

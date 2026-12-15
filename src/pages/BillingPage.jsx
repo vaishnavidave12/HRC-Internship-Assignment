@@ -118,21 +118,17 @@ export function BillingPage() {
   };
 
   const handleUpdateItemQty = (index, rawVal) => {
-    const nextQty = parseInt(rawVal, 10);
+    const parsed = rawVal === '' ? '' : Number(rawVal);
     setItems((prev) =>
-      prev.map((item, idx) =>
-        idx === index ? { ...item, quantity: Number.isNaN(nextQty) ? 0 : nextQty } : item
-      )
+      prev.map((item, idx) => (idx === index ? { ...item, quantity: parsed } : item))
     );
     setValidationErrors((prev) => ({ ...prev, items: undefined }));
   };
 
   const handleUpdateItemPrice = (index, rawVal) => {
-    const nextPrice = parseFloat(rawVal);
+    const parsed = rawVal === '' ? '' : Number(rawVal);
     setItems((prev) =>
-      prev.map((item, idx) =>
-        idx === index ? { ...item, unitPrice: Number.isNaN(nextPrice) ? 0 : nextPrice } : item
-      )
+      prev.map((item, idx) => (idx === index ? { ...item, unitPrice: parsed } : item))
     );
     setValidationErrors((prev) => ({ ...prev, items: undefined }));
   };

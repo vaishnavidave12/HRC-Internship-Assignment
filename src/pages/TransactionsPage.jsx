@@ -206,7 +206,7 @@ export function TransactionsPage() {
                     <td className="px-5 py-3.5 font-semibold text-slate-900">{txn.id}</td>
                     <td className="px-5 py-3.5">
                       <Link
-                        to="/invoices"
+                        to={`/invoices?invoice=${encodeURIComponent(txn.invoiceNumber)}`}
                         className="font-medium text-indigo-600 hover:underline"
                       >
                         {txn.invoiceNumber}

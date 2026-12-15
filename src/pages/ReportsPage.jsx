@@ -235,8 +235,8 @@ export function ReportsPage() {
               description="Adjust the date filter or process a Paid invoice to view the sales trend."
             />
           ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="w-full" style={{ height: 256 }}>
+              <ResponsiveContainer width="100%" height={256}>
                 <LineChart data={report.dailySalesSeries}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
@@ -268,8 +268,8 @@ export function ReportsPage() {
               description="No paid transactions fall inside the selected date filter."
             />
           ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="w-full" style={{ height: 256 }}>
+              <ResponsiveContainer width="100%" height={256}>
                 <BarChart data={report.monthlyBuckets}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} />
@@ -295,8 +295,8 @@ export function ReportsPage() {
               description="Complete a paid sale to populate product revenue rankings."
             />
           ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="w-full" style={{ height: 256 }}>
+              <ResponsiveContainer width="100%" height={256}>
                 <BarChart
                   data={report.productSalesSeries.slice(0, 7)}
                   layout="vertical"
@@ -331,8 +331,8 @@ export function ReportsPage() {
               description="Paid transactions are required to display payment method shares."
             />
           ) : (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="w-full" style={{ height: 256 }}>
+              <ResponsiveContainer width="100%" height={256}>
                 <PieChart>
                   <Pie
                     data={report.paymentMethodChartData}
