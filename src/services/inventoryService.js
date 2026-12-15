@@ -1,5 +1,5 @@
-import { roundCurrency } from '../utils/calculations';
-import { generateId } from './storageService';
+import { roundCurrency } from '../utils/calculations.js';
+import { generateId } from './storageService.js';
 
 /**
  * Add a new product to inventory and log initial stock movement if quantity > 0.

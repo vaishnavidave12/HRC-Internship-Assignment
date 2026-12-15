@@ -1,5 +1,5 @@
-import { roundCurrency } from '../utils/calculations';
-import { isWithinDateBounds } from '../utils/dateFilters';
+import { roundCurrency } from '../utils/calculations.js';
+import { isWithinDateBounds } from '../utils/dateFilters.js';
 
 /**
  * Compute all analytics metrics strictly from persisted invoices and transactions.

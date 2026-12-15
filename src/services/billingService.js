@@ -1,5 +1,5 @@
-import { calculateInvoiceTotals, roundCurrency } from '../utils/calculations';
-import { generateId, generateInvoiceNumber } from './storageService';
+import { calculateInvoiceTotals, roundCurrency } from '../utils/calculations.js';
+import { generateId, generateInvoiceNumber } from './storageService.js';
 
 export const PAYMENT_METHODS = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Net Banking'];
 

@@ -1,4 +1,4 @@
-import { createSeedData } from '../data/seedData';
+import { createSeedData } from '../data/seedData.js';
 
 const STORAGE_KEY = 'hrc_portal_state_v1';
 
