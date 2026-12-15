@@ -1,0 +1,87 @@
+import { createSeedData } from '../data/seedData';
+
+const STORAGE_KEY = 'hrc_portal_state_v1';
+
+/**
+ * Load persisted HRC state from localStorage, or seed initial data on first run.
+ * Gracefully recovers if stored JSON is corrupted.
+ */
+export function loadPortalState() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      const seeded = createSeedData();
+      savePortalState(seeded);
+      return seeded;
+    }
+    const parsed = JSON.parse(raw);
+    const fallback = createSeedData();
+    return {
+      businessInfo: parsed.businessInfo || fallback.businessInfo,
+      customers: Array.isArray(parsed.customers) ? parsed.customers : fallback.customers,
+      tables: Array.isArray(parsed.tables) ? parsed.tables : fallback.tables,
+      rooms: Array.isArray(parsed.rooms) ? parsed.rooms : fallback.rooms,
+      products: Array.isArray(parsed.products) ? parsed.products : fallback.products,
+      orders: Array.isArray(parsed.orders) ? parsed.orders : fallback.orders,
+      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : fallback.invoices,
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : fallback.transactions,
+      stockMovements: Array.isArray(parsed.stockMovements)
+        ? parsed.stockMovements
+        : fallback.stockMovements,
+    };
+  } catch (err) {
+    console.error('Failed to read HRC portal state from localStorage:', err);
+    const seeded = createSeedData();
+    savePortalState(seeded);
+    return seeded;
+  }
+}
+
+/**
+ * Persist HRC state into localStorage.
+ * @param {object} state
+ */
+export function savePortalState(state) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.error('Failed to save HRC portal state to localStorage:', err);
+  }
+}
+
+/**
+ * Reset portal state back to default seed data.
+ */
+export function resetPortalState() {
+  const seeded = createSeedData();
+  savePortalState(seeded);
+  return seeded;
+}
+
+/**
+ * Generate sequential unique IDs with a readable prefix.
+ */
+export function generateId(prefix) {
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${rand}`;
+}
+
+/**
+ * Generate sequential invoice number (e.g., INV-2026-1006).
+ * @param {Array} existingInvoices
+ * @returns {string}
+ */
+export function generateInvoiceNumber(existingInvoices = []) {
+  const year = new Date().getFullYear();
+  let maxSeq = 1005;
+  for (const inv of existingInvoices) {
+    const match = String(inv.invoiceNumber || '').match(/(\d+)$/);
+    if (match) {
+      const seq = Number(match[1]);
+      if (Number.isFinite(seq) && seq > maxSeq) {
+        maxSeq = seq;
+      }
+    }
+  }
+  return `INV-${year}-${maxSeq + 1}`;
+}
