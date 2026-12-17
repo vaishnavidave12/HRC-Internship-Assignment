@@ -36,7 +36,9 @@ export function TransactionsPage() {
       if (q) {
         const match =
           txn.id.toLowerCase().includes(q) ||
+          txn.invoiceId.toLowerCase().includes(q) ||
           txn.invoiceNumber.toLowerCase().includes(q) ||
+          (txn.customerName || '').toLowerCase().includes(q) ||
           (txn.referenceCode || '').toLowerCase().includes(q);
         if (!match) return false;
       }
@@ -105,7 +107,7 @@ export function TransactionsPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search TXN ID, Invoice #, or Ref..."
+            placeholder="Search TXN ID, Invoice #, Customer, or Ref..."
             className="w-full rounded-lg border border-slate-300 py-2 pr-3 pl-9 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
@@ -131,7 +133,7 @@ export function TransactionsPage() {
           aria-label="Filter by status"
         >
           <option value="All">All Statuses</option>
-          <option value="Paid">Paid</option>
+          <option value="Paid">Completed (Paid)</option>
           <option value="Pending">Pending</option>
           <option value="Failed">Failed</option>
         </select>
@@ -191,44 +193,51 @@ export function TransactionsPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Transaction ID</th>
-                  <th className="px-5 py-3">Related Invoice #</th>
-                  <th className="px-5 py-3">Transaction Date</th>
-                  <th className="px-5 py-3">Payment Method</th>
-                  <th className="px-5 py-3">Sim Reference</th>
-                  <th className="px-5 py-3 text-right">Amount</th>
-                  <th className="px-5 py-3">Status</th>
+                  <th className="px-4 py-3">Transaction ID</th>
+                  <th className="px-4 py-3">Invoice ID</th>
+                  <th className="px-4 py-3">Customer Name</th>
+                  <th className="px-4 py-3">Transaction Date</th>
+                  <th className="px-4 py-3">Payment Method</th>
+                  <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3">Transaction Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredTransactions.map((txn) => (
                   <tr key={txn.id} className="hover:bg-slate-50/70">
-                    <td className="px-5 py-3.5 font-semibold text-slate-900">{txn.id}</td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
+                      <p className="font-semibold text-slate-900">{txn.id}</p>
+                      <p className="font-mono text-[11px] text-slate-400">{txn.referenceCode}</p>
+                    </td>
+                    <td className="px-4 py-3.5">
                       <Link
-                        to={`/invoices?invoice=${encodeURIComponent(txn.invoiceNumber)}`}
+                        to={`/invoices/${txn.invoiceId}`}
                         className="font-medium text-indigo-600 hover:underline"
                       >
                         {txn.invoiceNumber}
                       </Link>
+                      <p className="text-[11px] text-slate-400">{txn.invoiceId}</p>
                     </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-600">
+                    <td className="px-4 py-3.5 font-medium text-slate-800">
+                      {txn.customerName || 'Guest'}
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-slate-600">
                       {formatDateTime(txn.transactionDate)}
                     </td>
-                    <td className="px-5 py-3.5 text-xs font-medium text-slate-700">
+                    <td className="px-4 py-3.5 text-xs font-medium text-slate-700">
                       {txn.paymentMethod}
-                    </td>
-                    <td className="px-5 py-3.5 font-mono text-xs text-slate-500">
-                      {txn.referenceCode}
                       {txn.failureReason && (
-                        <p className="font-sans text-[11px] text-rose-600">{txn.failureReason}</p>
+                        <p className="text-[11px] font-normal text-rose-600">{txn.failureReason}</p>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-slate-900">
+                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-slate-900">
                       {formatCurrency(txn.amount)}
                     </td>
-                    <td className="px-5 py-3.5">
-                      <StatusBadge status={txn.status} />
+                    <td className="px-4 py-3.5">
+                      <StatusBadge
+                        status={txn.status}
+                        label={txn.status === 'Paid' ? 'Completed' : txn.status}
+                      />
                     </td>
                   </tr>
                 ))}

@@ -7,16 +7,24 @@ import {
   Loader2,
   ShieldCheck,
   Smartphone,
-  WalletCards,
 } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
 
 const METHODS = [
   { id: 'Cash', label: 'Cash', desc: 'Front desk / counter cash', icon: Banknote },
   { id: 'UPI', label: 'UPI', desc: 'QR / Instant UPI simulation', icon: Smartphone },
-  { id: 'Credit Card', label: 'Credit Card', desc: 'POS terminal simulation', icon: CreditCard },
-  { id: 'Debit Card', label: 'Debit Card', desc: 'POS debit simulation', icon: WalletCards },
-  { id: 'Net Banking', label: 'Net Banking', desc: 'Bank transfer simulation', icon: Building },
+  {
+    id: 'Credit / Debit Card',
+    label: 'Credit / Debit Card',
+    desc: 'POS card terminal simulation',
+    icon: CreditCard,
+  },
+  {
+    id: 'Bank Transfer',
+    label: 'Bank Transfer',
+    desc: 'NEFT / IMPS transfer simulation',
+    icon: Building,
+  },
 ];
 
 export function PaymentMethodPanel({

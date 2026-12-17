@@ -8,14 +8,18 @@ const DEFAULT_CATEGORIES = [
   'Main Course',
   'Hotel & Room Service',
   'Pantry & Supplies',
+  'Housekeeping & Hygiene',
 ];
+
+const DEFAULT_UNITS = ['kg', 'L', 'pcs', 'pkt', 'bottle', 'cup', 'plate', 'slice', 'kit', 'night'];
 
 function buildInitialForm(editingProduct) {
   if (editingProduct) {
     return {
       name: editingProduct.name || '',
       sku: editingProduct.sku || '',
-      category: editingProduct.category || 'Beverages & Café',
+      category: editingProduct.category || 'Pantry & Supplies',
+      unit: editingProduct.unit || 'pcs',
       description: editingProduct.description || '',
       purchasePrice:
         editingProduct.purchasePrice !== undefined ? String(editingProduct.purchasePrice) : '',
@@ -29,11 +33,12 @@ function buildInitialForm(editingProduct) {
   }
   return {
     name: '',
-    sku: '',
-    category: 'Beverages & Café',
+    sku: `HRC-${Math.floor(100 + Math.random() * 900)}`,
+    category: 'Pantry & Supplies',
+    unit: 'kg',
     description: '',
     purchasePrice: '',
-    sellingPrice: '',
+    sellingPrice: '0',
     quantity: '0',
     minStockLevel: '5',
     supplier: '',
@@ -41,7 +46,7 @@ function buildInitialForm(editingProduct) {
   };
 }
 
-function ProductFormBody({ editingProduct, existingProducts, onSave, onClose }) {
+export function ProductFormBody({ editingProduct, existingProducts, onSave, onClose }) {
   const [form, setForm] = useState(() => buildInitialForm(editingProduct));
   const [errors, setErrors] = useState({});
 
@@ -67,6 +72,10 @@ function ProductFormBody({ editingProduct, existingProducts, onSave, onClose }) 
     new Set([...DEFAULT_CATEGORIES, ...existingProducts.map((p) => p.category).filter(Boolean)])
   );
 
+  const units = Array.from(
+    new Set([...DEFAULT_UNITS, ...existingProducts.map((p) => p.unit).filter(Boolean)])
+  );
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -78,7 +87,7 @@ function ProductFormBody({ editingProduct, existingProducts, onSave, onClose }) 
             type="text"
             value={form.name}
             onChange={(e) => handleChange('name', e.target.value)}
-            placeholder="e.g., Cold Brew Bottle"
+            placeholder="e.g., Basmati Rice / Cold Brew"
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
           {errors.name && <p className="mt-1 text-xs text-rose-600">{errors.name}</p>}
@@ -92,7 +101,7 @@ function ProductFormBody({ editingProduct, existingProducts, onSave, onClose }) 
             type="text"
             value={form.sku}
             onChange={(e) => handleChange('sku', e.target.value.toUpperCase())}
-            placeholder="e.g., CAF-CBW-104"
+            placeholder="e.g., PAN-RIC-501"
             className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-indigo-500 focus:outline-none"
           />
           {errors.sku && <p className="mt-1 text-xs text-rose-600">{errors.sku}</p>}
@@ -117,14 +126,21 @@ function ProductFormBody({ editingProduct, existingProducts, onSave, onClose }) 
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">Supplier</label>
-          <input
-            type="text"
-            value={form.supplier}
-            onChange={(e) => handleChange('supplier', e.target.value)}
-            placeholder="e.g., Blue Tokai Roasters"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-          />
+          <label className="mb-1 block text-xs font-medium text-slate-700">
+            Unit <span className="text-rose-500">*</span>
+          </label>
+          <select
+            value={form.unit}
+            onChange={(e) => handleChange('unit', e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          >
+            {units.map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+          </select>
+          {errors.unit && <p className="mt-1 text-xs text-rose-600">{errors.unit}</p>}
         </div>
 
         <div>
@@ -155,7 +171,7 @@ function ProductFormBody({ editingProduct, existingProducts, onSave, onClose }) 
             step="0.01"
             value={form.sellingPrice}
             onChange={(e) => handleChange('sellingPrice', e.target.value)}
-            placeholder="0.00"
+            placeholder="0.00 (0 for internal supplies)"
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-indigo-500 focus:outline-none"
           />
           {errors.sellingPrice && (
@@ -197,12 +213,23 @@ function ProductFormBody({ editingProduct, existingProducts, onSave, onClose }) 
       </div>
 
       <div>
+        <label className="mb-1 block text-xs font-medium text-slate-700">Supplier</label>
+        <input
+          type="text"
+          value={form.supplier}
+          onChange={(e) => handleChange('supplier', e.target.value)}
+          placeholder="e.g., Metro Wholesale Foods / Blue Tokai Roasters"
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+        />
+      </div>
+
+      <div>
         <label className="mb-1 block text-xs font-medium text-slate-700">Description</label>
         <textarea
           rows={2}
           value={form.description}
           onChange={(e) => handleChange('description', e.target.value)}
-          placeholder="Short product description or preparation notes..."
+          placeholder="Short product description, storage info, or preparation notes..."
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
         />
       </div>

@@ -3,18 +3,26 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
+  Eye,
   FilePlus2,
+  FileText,
+  IndianRupee,
   Plus,
   Trash2,
 } from 'lucide-react';
 import { PaymentMethodPanel } from '../components/billing/PaymentMethodPanel';
 import { PrintableInvoice } from '../components/billing/PrintableInvoice';
+import { StatCard } from '../components/common/StatCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { useHRC } from '../context/HRCContext';
 import { generateInvoiceNumber } from '../services/storageService';
-import { calculateInvoiceTotals, calculateItemTotal } from '../utils/calculations';
+import { calculateInvoiceTotals, calculateItemTotal, roundCurrency } from '../utils/calculations';
+import { getDateRangeBounds, isWithinDateBounds } from '../utils/dateFilters';
 import { formatCurrency, toISODateInput } from '../utils/formatters';
 import { validateInvoiceDraft } from '../utils/validators';
+
+const ORDER_TYPES = ['Restaurant', 'Café', 'Hotel'];
 
 export function BillingPage() {
   const { state, createInvoiceAndPay, retryOrSettleInvoice } = useHRC();
@@ -25,8 +33,12 @@ export function BillingPage() {
     [state.orders]
   );
   const activeProducts = useMemo(
-    () => state.products.filter((p) => p.status === 'active'),
+    () => state.products.filter((p) => p.status !== 'archived'),
     [state.products]
+  );
+  const sellableProducts = useMemo(
+    () => activeProducts.filter((p) => Number(p.sellingPrice) > 0),
+    [activeProducts]
   );
 
   const initialOrder = useMemo(() => {
@@ -35,10 +47,17 @@ export function BillingPage() {
     return state.orders.find((o) => o.id === paramOrderId && o.status === 'Open') || null;
   }, [searchParams, state.orders]);
 
+  const initialCustomer = useMemo(() => {
+    const cid = initialOrder?.customerId || state.customers[0]?.id || '';
+    return state.customers.find((c) => c.id === cid) || null;
+  }, [initialOrder, state.customers]);
+
   const [selectedOrderId, setSelectedOrderId] = useState(() => initialOrder?.id || '');
-  const [customerId, setCustomerId] = useState(
-    () => initialOrder?.customerId || state.customers[0]?.id || ''
-  );
+  const [manualOrderId, setManualOrderId] = useState(() => initialOrder?.orderNumber || '');
+  const [customerId, setCustomerId] = useState(() => initialCustomer?.id || '');
+  const [customerName, setCustomerName] = useState(() => initialCustomer?.name || '');
+  const [customerPhone, setCustomerPhone] = useState(() => initialCustomer?.phone || '');
+  const [orderType, setOrderType] = useState(() => initialOrder?.orderType || 'Café');
   const [sourceLabel, setSourceLabel] = useState(
     () => initialOrder?.sourceLabel || 'Café Counter'
   );
@@ -50,13 +69,52 @@ export function BillingPage() {
   const [discountValue, setDiscountValue] = useState(0);
   const [taxRate, setTaxRate] = useState(state.businessInfo?.defaultTaxRate ?? 5);
 
-  const [catalogProductId, setCatalogProductId] = useState(activeProducts[0]?.id || '');
+  const [catalogProductId, setCatalogProductId] = useState(
+    () => sellableProducts[0]?.id || activeProducts[0]?.id || ''
+  );
   const [catalogQty, setCatalogQty] = useState(1);
+
+  const [customItemName, setCustomItemName] = useState('');
+  const [customItemPrice, setCustomItemPrice] = useState('');
+  const [customItemQty, setCustomItemQty] = useState(1);
 
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [simulatedOutcome, setSimulatedOutcome] = useState('Paid');
   const [validationErrors, setValidationErrors] = useState({});
   const [generatedInvoiceId, setGeneratedInvoiceId] = useState(null);
+
+  // Billing Dashboard Summary Metrics
+  const billingSummary = useMemo(() => {
+    const paidInvoices = state.invoices.filter((i) => i.paymentStatus === 'Paid');
+    const pendingInvoices = state.invoices.filter((i) => i.paymentStatus === 'Pending');
+    const totalRevenue = roundCurrency(
+      state.transactions
+        .filter((t) => t.status === 'Paid')
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0)
+    );
+    const todayBounds = getDateRangeBounds('today');
+    const todayRevenue = roundCurrency(
+      state.transactions
+        .filter(
+          (t) =>
+            t.status === 'Paid' &&
+            isWithinDateBounds(t.transactionDate, todayBounds.start, todayBounds.end)
+        )
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0)
+    );
+    const pendingAmount = roundCurrency(
+      pendingInvoices.reduce((sum, i) => sum + Number(i.grandTotal || 0), 0)
+    );
+
+    return {
+      totalInvoices: state.invoices.length,
+      totalRevenue,
+      paidCount: paidInvoices.length,
+      pendingCount: pendingInvoices.length,
+      pendingAmount,
+      todayRevenue,
+    };
+  }, [state.invoices, state.transactions]);
 
   const previewInvoiceNumber = useMemo(
     () => generateInvoiceNumber(state.invoices),
@@ -73,18 +131,43 @@ export function BillingPage() {
     [state.invoices, generatedInvoiceId]
   );
 
+  const handleSelectCustomerPreset = (nextCustomerId) => {
+    setCustomerId(nextCustomerId);
+    setValidationErrors((p) => ({ ...p, customerId: undefined }));
+    if (nextCustomerId === 'CUSTOM') {
+      setCustomerName('');
+      setCustomerPhone('');
+      return;
+    }
+    const found = state.customers.find((c) => c.id === nextCustomerId);
+    if (found) {
+      setCustomerName(found.name);
+      setCustomerPhone(found.phone === '—' ? '' : found.phone);
+    }
+  };
+
   const handleLoadOrder = (orderId) => {
     setSelectedOrderId(orderId);
     setGeneratedInvoiceId(null);
     setValidationErrors({});
     if (!orderId) {
+      setManualOrderId('');
       setItems([]);
+      setOrderType('Café');
       setSourceLabel('Café Counter');
       return;
     }
     const ord = openOrders.find((o) => o.id === orderId);
     if (ord) {
-      setCustomerId(ord.customerId);
+      const cust = state.customers.find((c) => c.id === ord.customerId);
+      setCustomerId(ord.customerId || '');
+      setCustomerName(cust?.name || '');
+      setCustomerPhone(cust?.phone === '—' ? '' : cust?.phone || '');
+      setManualOrderId(ord.orderNumber || ord.id);
+      setOrderType(
+        ord.orderType ||
+          (ord.sourceType === 'Room' ? 'Hotel' : ord.sourceType === 'Cafe' ? 'Café' : 'Restaurant')
+      );
       setSourceLabel(ord.sourceLabel);
       setItems(ord.items.map((it) => ({ ...it })));
     }
@@ -117,6 +200,38 @@ export function BillingPage() {
     setValidationErrors((prev) => ({ ...prev, items: undefined }));
   };
 
+  const handleAddCustomService = () => {
+    const trimmed = customItemName.trim();
+    const price = Number(customItemPrice);
+    const qty = parseInt(customItemQty, 10) || 1;
+    if (!trimmed) {
+      setValidationErrors((prev) => ({ ...prev, items: 'Enter a service or item description.' }));
+      return;
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      setValidationErrors((prev) => ({ ...prev, items: 'Custom item price cannot be negative.' }));
+      return;
+    }
+    if (qty <= 0) {
+      setValidationErrors((prev) => ({ ...prev, items: 'Quantity must be at least 1.' }));
+      return;
+    }
+
+    setItems((prev) => [
+      ...prev,
+      {
+        productId: null,
+        name: trimmed,
+        quantity: qty,
+        unitPrice: price,
+      },
+    ]);
+    setCustomItemName('');
+    setCustomItemPrice('');
+    setCustomItemQty(1);
+    setValidationErrors((prev) => ({ ...prev, items: undefined }));
+  };
+
   const handleUpdateItemQty = (index, rawVal) => {
     const parsed = rawVal === '' ? '' : Number(rawVal);
     setItems((prev) =>
@@ -140,16 +255,16 @@ export function BillingPage() {
   const handleProcessPayment = () => {
     // If an invoice was just generated in this session with Pending/Failed, settle it instead of creating a duplicate
     if (generatedInvoice) {
-      const res = retryOrSettleInvoice({
+      return retryOrSettleInvoice({
         invoiceId: generatedInvoice.id,
         paymentMethod,
         simulatedStatus: simulatedOutcome,
       });
-      return res;
     }
 
     const check = validateInvoiceDraft({
-      customerId,
+      customerId: customerId === 'CUSTOM' ? '' : customerId,
+      customerName,
       items,
       discountType,
       discountValue,
@@ -165,9 +280,12 @@ export function BillingPage() {
 
     setValidationErrors({});
     const res = createInvoiceAndPay({
-      customerId,
+      customerId: customerId === 'CUSTOM' ? '' : customerId,
+      customerName,
+      customerPhone,
+      orderType,
       sourceLabel,
-      orderId: selectedOrderId || null,
+      orderId: selectedOrderId || manualOrderId.trim() || null,
       items,
       discountType,
       discountValue,
@@ -188,6 +306,7 @@ export function BillingPage() {
   const handleStartNewBill = () => {
     setGeneratedInvoiceId(null);
     setSelectedOrderId('');
+    setManualOrderId('');
     setItems([]);
     setDiscountValue(0);
     setTaxRate(state.businessInfo?.defaultTaxRate ?? 5);
@@ -203,6 +322,45 @@ export function BillingPage() {
 
   return (
     <div className="space-y-6">
+      {/* Billing Dashboard Summary Cards */}
+      <div className="no-print grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <StatCard
+          title="Total Invoices"
+          value={billingSummary.totalInvoices}
+          subtitle="All generated bills"
+          icon={FileText}
+          tone="indigo"
+        />
+        <StatCard
+          title="Total Revenue"
+          value={formatCurrency(billingSummary.totalRevenue)}
+          subtitle="Collected paid volume"
+          icon={IndianRupee}
+          tone="emerald"
+        />
+        <StatCard
+          title="Paid Invoices"
+          value={billingSummary.paidCount}
+          subtitle="Settled transactions"
+          icon={CheckCircle2}
+          tone="emerald"
+        />
+        <StatCard
+          title="Pending Payments"
+          value={billingSummary.pendingCount}
+          subtitle={`${formatCurrency(billingSummary.pendingAmount)} awaiting`}
+          icon={Clock}
+          tone="amber"
+        />
+        <StatCard
+          title="Today's Revenue"
+          value={formatCurrency(billingSummary.todayRevenue)}
+          subtitle="Paid today"
+          icon={IndianRupee}
+          tone="slate"
+        />
+      </div>
+
       {/* If an invoice was generated, show result banner + Printable Invoice + retry option if Pending/Failed */}
       {generatedInvoice ? (
         <div className="space-y-6">
@@ -229,10 +387,17 @@ export function BillingPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Link
+                to={`/invoices/${generatedInvoice.id}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                View Invoice Details
+              </Link>
+              <Link
                 to="/invoices"
                 className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
-                View Invoice History
+                Invoice History
               </Link>
               <button
                 type="button"
@@ -285,11 +450,11 @@ export function BillingPage() {
                     1. Customer &amp; Order Details
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Retrieve an open order or compose a new bill
+                    Retrieve an open order or compose a new HRC invoice
                   </p>
                 </div>
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                  Next Invoice: {previewInvoiceNumber}
+                <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                  Invoice #: {previewInvoiceNumber}
                 </span>
               </div>
 
@@ -317,6 +482,19 @@ export function BillingPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Order ID (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={manualOrderId}
+                    onChange={(e) => setManualOrderId(e.target.value)}
+                    placeholder="e.g., ORD-5010"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
                     Invoice Date
                   </label>
                   <input
@@ -329,23 +507,36 @@ export function BillingPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Customer <span className="text-rose-500">*</span>
+                    Saved Customer Preset
                   </label>
                   <select
                     value={customerId}
-                    onChange={(e) => {
-                      setCustomerId(e.target.value);
-                      setValidationErrors((p) => ({ ...p, customerId: undefined }));
-                    }}
+                    onChange={(e) => handleSelectCustomerPreset(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                   >
-                    <option value="">Select customer...</option>
+                    <option value="CUSTOM">+ Enter Custom Customer</option>
                     {state.customers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.type})
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Customer Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      setValidationErrors((p) => ({ ...p, customerId: undefined }));
+                    }}
+                    placeholder="Enter guest or customer name"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
                   {validationErrors.customerId && (
                     <p className="mt-1 text-xs text-rose-600">{validationErrors.customerId}</p>
                   )}
@@ -353,11 +544,45 @@ export function BillingPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Table / Room / Counter
+                    Customer Contact
+                  </label>
+                  <input
+                    type="text"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    placeholder="+91 98xxx xxxxx"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Order Type
                   </label>
                   <select
-                    value={sourceLabel}
-                    onChange={(e) => setSourceLabel(e.target.value)}
+                    value={orderType}
+                    onChange={(e) => setOrderType(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {ORDER_TYPES.map((ot) => (
+                      <option key={ot} value={ot}>
+                        {ot}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Room Number / Table Number
+                  </label>
+                  <select
+                    value={unitOptions.includes(sourceLabel) ? sourceLabel : '__custom'}
+                    onChange={(e) => {
+                      if (e.target.value !== '__custom') {
+                        setSourceLabel(e.target.value);
+                      }
+                    }}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                   >
                     {unitOptions.map((u) => (
@@ -374,26 +599,26 @@ export function BillingPage() {
             <section className="rounded-xl border border-slate-200 bg-white p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">2. Ordered Items</h2>
+                  <h2 className="text-sm font-semibold text-slate-900">2. Items &amp; Services</h2>
                   <p className="text-xs text-slate-500">
-                    Add menu items or services, adjust quantities, or remove items
+                    Add catalog items or custom services, adjust quantities, or remove items
                   </p>
                 </div>
               </div>
 
-              {/* Add Item Bar */}
-              <div className="mb-4 flex flex-wrap gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              {/* Add Item Bar (Catalog) */}
+              <div className="mb-3 flex flex-wrap gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <select
                   value={catalogProductId}
                   onChange={(e) => setCatalogProductId(e.target.value)}
                   className="min-w-[200px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
                 >
-                  {activeProducts.map((p) => {
+                  {(sellableProducts.length ? sellableProducts : activeProducts).map((p) => {
                     const out = p.trackStock !== false && p.quantity <= 0;
                     return (
                       <option key={p.id} value={p.id} disabled={out}>
                         {p.name} — {formatCurrency(p.sellingPrice)}
-                        {p.trackStock !== false ? ` (Stock: ${p.quantity})` : ''}
+                        {p.trackStock !== false ? ` (Stock: ${p.quantity} ${p.unit || 'pcs'})` : ''}
                       </option>
                     );
                   })}
@@ -416,6 +641,41 @@ export function BillingPage() {
                 </button>
               </div>
 
+              {/* Custom Service / Misc Item Entry */}
+              <div className="mb-4 flex flex-wrap gap-2 rounded-lg border border-dashed border-slate-300 bg-white p-3">
+                <input
+                  type="text"
+                  value={customItemName}
+                  onChange={(e) => setCustomItemName(e.target.value)}
+                  placeholder="Custom service (e.g., Laundry, Airport Pickup)"
+                  className="min-w-[180px] flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={customItemPrice}
+                  onChange={(e) => setCustomItemPrice(e.target.value)}
+                  placeholder="Price (₹)"
+                  className="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs tabular-nums focus:border-indigo-500 focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min="1"
+                  value={customItemQty}
+                  onChange={(e) => setCustomItemQty(e.target.value)}
+                  className="w-16 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs tabular-nums focus:border-indigo-500 focus:outline-none"
+                  aria-label="Custom item quantity"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomService}
+                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  + Custom Line
+                </button>
+              </div>
+
               {validationErrors.items && (
                 <div className="mb-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
                   <AlertCircle className="h-4 w-4 shrink-0" />
@@ -425,14 +685,14 @@ export function BillingPage() {
 
               {items.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-slate-300 py-8 text-center text-xs text-slate-500">
-                  No items added yet. Select an open order above or add items from the catalog.
+                  No items added yet. Select an open order above, pick catalog items, or add a custom service.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
                       <tr>
-                        <th className="px-3 py-2.5">Product</th>
+                        <th className="px-3 py-2.5">Item / Service</th>
                         <th className="px-3 py-2.5 w-24">Qty</th>
                         <th className="px-3 py-2.5 w-28">Unit Price</th>
                         <th className="px-3 py-2.5 text-right">Item Total</th>
@@ -441,14 +701,16 @@ export function BillingPage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {items.map((item, idx) => {
-                        const stockProd = state.products.find((p) => p.id === item.productId);
+                        const stockProd = item.productId
+                          ? state.products.find((p) => p.id === item.productId)
+                          : null;
                         return (
                           <tr key={`${item.productId || item.name}-${idx}`}>
                             <td className="px-3 py-3">
                               <p className="font-medium text-slate-900">{item.name}</p>
                               {stockProd && stockProd.trackStock !== false && (
                                 <p className="text-[11px] text-slate-400">
-                                  Available: {stockProd.quantity}
+                                  Available: {stockProd.quantity} {stockProd.unit || 'pcs'}
                                 </p>
                               )}
                             </td>
@@ -498,7 +760,7 @@ export function BillingPage() {
           <div className="space-y-6 xl:col-span-5">
             <section className="rounded-xl border border-slate-200 bg-white p-5">
               <h2 className="mb-4 text-sm font-semibold text-slate-900">
-                3. Discount, Tax &amp; Summary
+                3. Discount, Tax / GST &amp; Summary
               </h2>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -534,7 +796,7 @@ export function BillingPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Configurable Tax (%)
+                    Tax / GST (%)
                   </label>
                   <input
                     type="number"
@@ -568,7 +830,7 @@ export function BillingPage() {
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Tax ({Number(taxRate) || 0}%)</span>
+                  <span>GST / Tax ({Number(taxRate) || 0}%)</span>
                   <span className="tabular-nums font-medium text-slate-900">
                     {formatCurrency(totals.taxAmount)}
                   </span>

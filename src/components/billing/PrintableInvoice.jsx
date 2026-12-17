@@ -1,12 +1,62 @@
-import { Printer } from 'lucide-react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { calculateItemTotal } from '../../utils/calculations';
+import { exportToCsv } from '../../utils/csvExport';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { StatusBadge } from '../common/StatusBadge';
 
-export function PrintableInvoice({ invoice, businessInfo, transactions = [], onPrint }) {
+export function PrintableInvoice({
+  invoice,
+  businessInfo,
+  transactions = [],
+  onPrint,
+  showBackToBilling = false,
+}) {
   if (!invoice) return null;
 
   const relatedTxns = transactions.filter((t) => t.invoiceId === invoice.id);
+
+  const handleDownloadCsv = () => {
+    exportToCsv(
+      `${invoice.invoiceNumber}-invoice`,
+      [
+        'Invoice #',
+        'Invoice Date',
+        'Customer Name',
+        'Customer Contact',
+        'Order Type',
+        'Room / Table',
+        'Item',
+        'Qty',
+        'Unit Price',
+        'Line Total',
+        'Subtotal',
+        'Discount',
+        'GST / Tax',
+        'Grand Total',
+        'Payment Method',
+        'Payment Status',
+      ],
+      invoice.items.map((item) => [
+        invoice.invoiceNumber,
+        formatDate(invoice.invoiceDate),
+        invoice.customerName,
+        invoice.customerPhone || '—',
+        invoice.orderType || 'Restaurant',
+        invoice.sourceLabel || 'Counter',
+        item.name,
+        item.quantity,
+        item.unitPrice,
+        calculateItemTotal(item.quantity, item.unitPrice),
+        invoice.subtotal,
+        invoice.discountAmount,
+        invoice.taxAmount,
+        invoice.grandTotal,
+        invoice.paymentMethod,
+        invoice.paymentStatus,
+      ])
+    );
+  };
 
   return (
     <div className="print-sheet rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
@@ -16,14 +66,33 @@ export function PrintableInvoice({ invoice, businessInfo, transactions = [], onP
           <span className="text-sm font-semibold text-slate-900">Tax Invoice Preview</span>
           <StatusBadge status={invoice.paymentStatus} />
         </div>
-        <button
-          type="button"
-          onClick={onPrint || (() => window.print())}
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-        >
-          <Printer className="h-4 w-4" />
-          Print Invoice
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {showBackToBilling && (
+            <Link
+              to="/billing"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Billing
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={handleDownloadCsv}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download Invoice
+          </button>
+          <button
+            type="button"
+            onClick={onPrint || (() => window.print())}
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700"
+          >
+            <Printer className="h-4 w-4" />
+            Print Invoice
+          </button>
+        </div>
       </div>
 
       {/* Business Header */}
@@ -65,16 +134,19 @@ export function PrintableInvoice({ invoice, businessInfo, transactions = [], onP
             Billed To
           </p>
           <p className="mt-1 text-sm font-semibold text-slate-900">{invoice.customerName}</p>
-          <p className="text-xs text-slate-600">Phone: {invoice.customerPhone || '—'}</p>
+          <p className="text-xs text-slate-600">Contact: {invoice.customerPhone || '—'}</p>
         </div>
         <div className="sm:text-right">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Service Unit / Reference
+            Order Type &amp; Service Unit
           </p>
           <p className="mt-1 text-sm font-medium text-slate-900">
-            {invoice.sourceLabel || 'Counter'}
+            {invoice.orderType || 'Restaurant'} · {invoice.sourceLabel || 'Counter'}
           </p>
-          <p className="text-xs text-slate-500">Invoice ID: {invoice.id}</p>
+          <p className="text-xs text-slate-500">
+            Invoice ID: {invoice.id}
+            {invoice.orderId ? ` · Order: ${invoice.orderId}` : ''}
+          </p>
         </div>
       </div>
 

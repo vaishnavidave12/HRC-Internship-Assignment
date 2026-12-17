@@ -7,22 +7,37 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 const ROUTE_TITLES = {
   '/': { title: 'Executive Overview', subtitle: 'Live operational snapshot across hotel, dining & café' },
   '/operations': { title: 'Tables, Rooms & Orders', subtitle: 'Manage active orders ready for billing' },
-  '/billing': { title: 'Billing & Checkout', subtitle: 'Create invoices, apply taxes/discounts & process simulated payments' },
-  '/invoices': { title: 'Invoice History', subtitle: 'Search, inspect, print or settle customer invoices' },
+  '/billing': { title: 'Billing & Checkout', subtitle: 'Billing overview, invoice creation, GST/discounts & simulated payments' },
+  '/billing/create': { title: 'Create Invoice', subtitle: 'Compose itemized HRC bills and process simulated payments' },
+  '/invoices': { title: 'Invoice History', subtitle: 'Search, filter by order type/status, print or settle invoices' },
   '/transactions': { title: 'Transaction History', subtitle: 'Payment audit ledger separated from invoice records' },
-  '/inventory': { title: 'Inventory Dashboard', subtitle: 'Monitor stock levels, SKU catalog and movement logs' },
-  '/reports': { title: 'Sales & Revenue Reports', subtitle: 'Data-driven analytics & CSV exports from persisted transactions' },
+  '/inventory': { title: 'Inventory Dashboard', subtitle: 'Monitor stock levels, units, pricing, and movement logs' },
+  '/inventory/add': { title: 'Add Stock / Product', subtitle: 'Register new pantry supplies or sellable items in inventory' },
+  '/inventory/alerts': { title: 'Low Stock & Out of Stock Alerts', subtitle: 'Items requiring immediate procurement or replenishment' },
+  '/reports': { title: 'Sales & Revenue Reports', subtitle: 'Data-driven analytics, Recharts visualizations & CSV exports' },
+  '/reports/analytics': { title: 'Revenue Analytics', subtitle: 'Data-driven analytics, Recharts visualizations & CSV exports' },
 };
+
+function resolveRouteMeta(pathname) {
+  if (ROUTE_TITLES[pathname]) return ROUTE_TITLES[pathname];
+  if (pathname.startsWith('/invoices/')) {
+    return { title: 'Invoice Details', subtitle: 'Printable GST invoice view and payment settlement' };
+  }
+  if (pathname.startsWith('/inventory/edit/')) {
+    return { title: 'Edit Stock Item', subtitle: 'Update product details, stock quantity, and pricing' };
+  }
+  return {
+    title: 'HRC Management Portal',
+    subtitle: 'Hotel, Restaurant & Café Operations',
+  };
+}
 
 export function Topbar({ onOpenSidebar }) {
   const { pathname } = useLocation();
   const { resetAllDemoData } = useHRC();
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const meta = ROUTE_TITLES[pathname] || {
-    title: 'HRC Management Portal',
-    subtitle: 'Hotel, Restaurant & Café Operations',
-  };
+  const meta = resolveRouteMeta(pathname);
 
   return (
     <>

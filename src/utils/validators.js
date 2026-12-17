@@ -16,6 +16,7 @@
  */
 export function validateInvoiceDraft({
   customerId,
+  customerName,
   items = [],
   discountType,
   discountValue,
@@ -25,8 +26,8 @@ export function validateInvoiceDraft({
 }) {
   const errors = {};
 
-  if (!customerId) {
-    errors.customerId = 'Please select a customer before generating an invoice.';
+  if (!customerId && !(customerName || '').trim()) {
+    errors.customerId = 'Please select a customer or enter a customer name.';
   }
 
   if (!items.length) {
@@ -38,6 +39,11 @@ export function validateInvoiceDraft({
   for (const item of items) {
     const qty = Number(item.quantity);
     const price = Number(item.unitPrice);
+
+    if (!(item.name || '').trim()) {
+      errors.items = 'Every invoice item must have a valid item or service name.';
+      break;
+    }
 
     if (!Number.isFinite(qty) || qty <= 0 || !Number.isInteger(qty)) {
       errors.items = `Invalid quantity for "${item.name}". Quantity must be a positive whole number.`;
@@ -88,6 +94,7 @@ export function validateProductForm(form, existingProducts = [], editingId = nul
   const trimmedName = (form.name || '').trim();
   const trimmedSku = (form.sku || '').trim().toUpperCase();
   const trimmedCategory = (form.category || '').trim();
+  const trimmedUnit = (form.unit || '').trim();
 
   if (!trimmedName) {
     errors.name = 'Product name is required.';
@@ -106,6 +113,10 @@ export function validateProductForm(form, existingProducts = [], editingId = nul
 
   if (!trimmedCategory) {
     errors.category = 'Category is required.';
+  }
+
+  if (!trimmedUnit) {
+    errors.unit = 'Unit is required (e.g., kg, L, pcs, pkt).';
   }
 
   const purchasePrice = form.purchasePrice === '' ? 0 : Number(form.purchasePrice);

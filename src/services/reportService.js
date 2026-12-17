@@ -1,5 +1,5 @@
 import { roundCurrency } from '../utils/calculations.js';
-import { isWithinDateBounds } from '../utils/dateFilters.js';
+import { getDateRangeBounds, isWithinDateBounds } from '../utils/dateFilters.js';
 
 /**
  * Compute all analytics metrics strictly from persisted invoices and transactions.
@@ -29,6 +29,28 @@ export function computeSalesReport(invoices = [], transactions = [], bounds = { 
   const totalTransactionsCount = filteredTransactions.length;
   const averageOrderValue =
     paidTransactions.length > 0 ? roundCurrency(totalRevenue / paidTransactions.length) : 0;
+
+  // Global Today / Weekly / Monthly revenue from all Paid transactions
+  const allPaidTransactions = transactions.filter((t) => t.status === 'Paid');
+  const todayBounds = getDateRangeBounds('today');
+  const weekBounds = getDateRangeBounds('last7');
+  const monthBounds = getDateRangeBounds('month');
+
+  const todayRevenue = roundCurrency(
+    allPaidTransactions
+      .filter((t) => isWithinDateBounds(t.transactionDate, todayBounds.start, todayBounds.end))
+      .reduce((sum, t) => sum + Number(t.amount || 0), 0)
+  );
+  const weeklyRevenue = roundCurrency(
+    allPaidTransactions
+      .filter((t) => isWithinDateBounds(t.transactionDate, weekBounds.start, weekBounds.end))
+      .reduce((sum, t) => sum + Number(t.amount || 0), 0)
+  );
+  const monthlyRevenue = roundCurrency(
+    allPaidTransactions
+      .filter((t) => isWithinDateBounds(t.transactionDate, monthBounds.start, monthBounds.end))
+      .reduce((sum, t) => sum + Number(t.amount || 0), 0)
+  );
 
   // 1. Sales Overview Line Chart (grouped by calendar day)
   const dailyMap = new Map();
@@ -93,7 +115,7 @@ export function computeSalesReport(invoices = [], transactions = [], bounds = { 
   const productSalesSeries = Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue);
 
   // 4. Payment Method Report (Paid revenue + full status breakdown)
-  const methods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Net Banking'];
+  const methods = ['Cash', 'UPI', 'Credit / Debit Card', 'Bank Transfer'];
   const methodMap = new Map(
     methods.map((m) => [
       m,
@@ -122,7 +144,33 @@ export function computeSalesReport(invoices = [], transactions = [], bounds = { 
   const paymentMethodReport = Array.from(methodMap.values());
   const paymentMethodChartData = paymentMethodReport.filter((m) => m.revenue > 0);
 
-  // 5. Weekly & Yearly summary buckets from Paid transactions
+  // 5. Order Type Distribution & Sales Comparison (Restaurant / Café / Hotel)
+  const orderTypes = ['Restaurant', 'Café', 'Hotel'];
+  const orderTypeMap = new Map(
+    orderTypes.map((ot) => [
+      ot,
+      { orderType: ot, paidRevenue: 0, pendingAmount: 0, failedAmount: 0, paidCount: 0, totalCount: 0 },
+    ])
+  );
+
+  for (const inv of filteredInvoices) {
+    const key = orderTypeMap.has(inv.orderType) ? inv.orderType : 'Restaurant';
+    const entry = orderTypeMap.get(key);
+    const amt = Number(inv.grandTotal || 0);
+    entry.totalCount += 1;
+    if (inv.paymentStatus === 'Paid') {
+      entry.paidRevenue = roundCurrency(entry.paidRevenue + amt);
+      entry.paidCount += 1;
+    } else if (inv.paymentStatus === 'Pending') {
+      entry.pendingAmount = roundCurrency(entry.pendingAmount + amt);
+    } else if (inv.paymentStatus === 'Failed') {
+      entry.failedAmount = roundCurrency(entry.failedAmount + amt);
+    }
+  }
+  const orderTypeReport = Array.from(orderTypeMap.values());
+  const orderTypeChartData = orderTypeReport.filter((o) => o.paidRevenue > 0);
+
+  // 6. Weekly & Yearly summary buckets from Paid transactions
   const weeklyMap = new Map();
   const yearlyMap = new Map();
 
@@ -159,6 +207,9 @@ export function computeSalesReport(invoices = [], transactions = [], bounds = { 
     summary: {
       totalSalesCount,
       totalRevenue,
+      todayRevenue,
+      weeklyRevenue,
+      monthlyRevenue,
       totalTransactionsCount,
       averageOrderValue,
       paidCount: paidTransactions.length,
@@ -178,7 +229,10 @@ export function computeSalesReport(invoices = [], transactions = [], bounds = { 
     productSalesSeries,
     paymentMethodReport,
     paymentMethodChartData,
+    orderTypeReport,
+    orderTypeChartData,
     paidInvoices,
+    filteredInvoices,
     filteredTransactions,
   };
 }

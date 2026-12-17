@@ -1,7 +1,7 @@
 import { calculateInvoiceTotals, roundCurrency } from '../utils/calculations.js';
 import { generateId, generateInvoiceNumber } from './storageService.js';
 
-export const PAYMENT_METHODS = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Net Banking'];
+export const PAYMENT_METHODS = ['Cash', 'UPI', 'Credit / Debit Card', 'Bank Transfer'];
 
 /**
  * Deduct inventory quantities and record 'Sale Deduction' stock movements for a paid invoice.
@@ -52,9 +52,11 @@ function generateSimReference(method) {
   const prefixMap = {
     Cash: 'CSH',
     UPI: 'UPI',
+    'Credit / Debit Card': 'CRD',
+    'Bank Transfer': 'BNK',
     'Credit Card': 'CRD',
     'Debit Card': 'DEB',
-    'Net Banking': 'NBK',
+    'Net Banking': 'BNK',
   };
   const code = prefixMap[method] || 'PAY';
   const num = Math.floor(100000 + Math.random() * 900000);
@@ -66,7 +68,10 @@ function generateSimReference(method) {
  */
 export function createInvoiceWithPayment(state, draft) {
   const {
-    customerId,
+    customerId = '',
+    customerName = '',
+    customerPhone = '',
+    orderType = 'Restaurant',
     sourceLabel = 'Counter',
     orderId = null,
     items = [],
@@ -79,9 +84,14 @@ export function createInvoiceWithPayment(state, draft) {
     failureReason = '',
   } = draft;
 
-  const customer = state.customers.find((c) => c.id === customerId);
-  if (!customer) {
-    return { error: 'Selected customer could not be found.' };
+  const existingCustomer = customerId
+    ? state.customers.find((c) => c.id === customerId)
+    : null;
+  const resolvedCustomerName = (customerName || existingCustomer?.name || '').trim();
+  const resolvedCustomerPhone = (customerPhone || existingCustomer?.phone || '—').trim();
+
+  if (!resolvedCustomerName) {
+    return { error: 'Customer name is required.' };
   }
 
   if (!PAYMENT_METHODS.includes(paymentMethod)) {
@@ -110,13 +120,14 @@ export function createInvoiceWithPayment(state, draft) {
     id: invoiceId,
     invoiceNumber,
     invoiceDate: resolvedDate,
-    customerId: customer.id,
-    customerName: customer.name,
-    customerPhone: customer.phone,
+    customerId: existingCustomer?.id || null,
+    customerName: resolvedCustomerName,
+    customerPhone: resolvedCustomerPhone,
+    orderType,
     sourceLabel,
-    orderId,
+    orderId: orderId || null,
     items: items.map((it) => ({
-      productId: it.productId,
+      productId: it.productId || null,
       name: it.name,
       quantity: Number(it.quantity),
       unitPrice: roundCurrency(it.unitPrice),
@@ -137,6 +148,7 @@ export function createInvoiceWithPayment(state, draft) {
     id: generateId('TXN'),
     invoiceId,
     invoiceNumber,
+    customerName: resolvedCustomerName,
     transactionDate: nowIso,
     paymentMethod,
     amount: totals.grandTotal,
@@ -223,6 +235,7 @@ export function processExistingInvoicePayment(
     id: generateId('TXN'),
     invoiceId: invoice.id,
     invoiceNumber: invoice.invoiceNumber,
+    customerName: invoice.customerName,
     transactionDate: nowIso,
     paymentMethod,
     amount: invoice.grandTotal,

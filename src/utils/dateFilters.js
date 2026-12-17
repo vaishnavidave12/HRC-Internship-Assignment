@@ -22,6 +22,18 @@ export function getDateRangeBounds(rangeKey, customStart = '', customEnd = '') {
     return { start, end };
   }
 
+  if (rangeKey === 'last7') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    return { start, end };
+  }
+
+  if (rangeKey === 'last30') {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29, 0, 0, 0, 0);
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    return { start, end };
+  }
+
   if (rangeKey === 'week') {
     const day = now.getDay(); // 0 = Sun
     const diffToMonday = day === 0 ? -6 : 1 - day;

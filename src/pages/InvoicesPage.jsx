@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   CreditCard,
-  Download,
   Eye,
   FileText,
   Printer,
@@ -15,8 +14,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import { Modal } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { useHRC } from '../context/HRCContext';
-import { calculateItemTotal } from '../utils/calculations';
-import { exportToCsv } from '../utils/csvExport';
+import { roundCurrency } from '../utils/calculations';
 import { getDateRangeBounds, isWithinDateBounds } from '../utils/dateFilters';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
 
@@ -26,6 +24,7 @@ export function InvoicesPage() {
 
   const [search, setSearch] = useState(() => searchParams.get('invoice') || '');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [orderTypeFilter, setOrderTypeFilter] = useState('All');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
@@ -41,6 +40,8 @@ export function InvoicesPage() {
 
     return state.invoices.filter((inv) => {
       if (statusFilter !== 'All' && inv.paymentStatus !== statusFilter) return false;
+      if (orderTypeFilter !== 'All' && (inv.orderType || 'Restaurant') !== orderTypeFilter)
+        return false;
       if (hasDates && !isWithinDateBounds(inv.invoiceDate, bounds.start, bounds.end)) return false;
 
       if (q) {
@@ -48,12 +49,21 @@ export function InvoicesPage() {
           inv.id.toLowerCase().includes(q) ||
           inv.invoiceNumber.toLowerCase().includes(q) ||
           inv.customerName.toLowerCase().includes(q) ||
+          (inv.orderType || '').toLowerCase().includes(q) ||
           (inv.sourceLabel || '').toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;
     });
-  }, [state.invoices, search, statusFilter, startDate, endDate]);
+  }, [state.invoices, search, statusFilter, orderTypeFilter, startDate, endDate]);
+
+  const filteredTotalAmount = useMemo(
+    () =>
+      roundCurrency(
+        filteredInvoices.reduce((sum, inv) => sum + Number(inv.grandTotal || 0), 0)
+      ),
+    [filteredInvoices]
+  );
 
   const viewingInvoice = useMemo(
     () => state.invoices.find((i) => i.id === viewingInvoiceId) || null,
@@ -83,35 +93,23 @@ export function InvoicesPage() {
     }
   };
 
+  const handleQuickPrint = (inv) => {
+    setViewingInvoiceId(inv.id);
+    window.setTimeout(() => {
+      window.print();
+    }, 150);
+  };
+
   const clearFilters = () => {
     setSearch('');
     setStatusFilter('All');
+    setOrderTypeFilter('All');
     setStartDate('');
     setEndDate('');
   };
 
-  const handleDownloadInvoice = (inv) => {
-    exportToCsv(
-      `${inv.invoiceNumber}-invoice`,
-      ['Invoice #', 'Customer', 'Unit', 'Item', 'Qty', 'Unit Price', 'Line Total', 'Subtotal', 'Discount', 'Tax', 'Grand Total', 'Status'],
-      inv.items.map((item) => [
-        inv.invoiceNumber,
-        inv.customerName,
-        inv.sourceLabel || 'Counter',
-        item.name,
-        item.quantity,
-        item.unitPrice,
-        calculateItemTotal(item.quantity, item.unitPrice),
-        inv.subtotal,
-        inv.discountAmount,
-        inv.taxAmount,
-        inv.grandTotal,
-        inv.paymentStatus,
-      ])
-    );
-  };
-
-  const hasFilters = search || statusFilter !== 'All' || startDate || endDate;
+  const hasFilters =
+    search || statusFilter !== 'All' || orderTypeFilter !== 'All' || startDate || endDate;
 
   return (
     <div className="space-y-6">
@@ -119,10 +117,10 @@ export function InvoicesPage() {
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            All Invoices ({filteredInvoices.length})
+            All Invoices ({filteredInvoices.length}) · Total {formatCurrency(filteredTotalAmount)}
           </h2>
           <p className="text-xs text-slate-500">
-            Filter by payment status or date range, print invoices, or settle unpaid bills
+            Filter by order type, payment status, or date range; view, print, or settle unpaid bills
           </p>
         </div>
         <Link
@@ -134,7 +132,7 @@ export function InvoicesPage() {
       </div>
 
       {/* Filters Bar */}
-      <div className="no-print grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="no-print grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
         <div className="relative lg:col-span-2">
           <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
           <input
@@ -144,6 +142,20 @@ export function InvoicesPage() {
             placeholder="Search invoice #, ID, customer, or table/room..."
             className="w-full rounded-lg border border-slate-300 py-2 pr-3 pl-9 text-sm focus:border-indigo-500 focus:outline-none"
           />
+        </div>
+
+        <div>
+          <select
+            value={orderTypeFilter}
+            onChange={(e) => setOrderTypeFilter(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            aria-label="Filter by order type"
+          >
+            <option value="All">All Order Types</option>
+            <option value="Restaurant">Restaurant</option>
+            <option value="Café">Café</option>
+            <option value="Hotel">Hotel</option>
+          </select>
         </div>
 
         <div>
@@ -198,7 +210,7 @@ export function InvoicesPage() {
             <EmptyState
               icon={FileText}
               title="No matching invoices found"
-              description="Try clearing your search query or adjusting the payment status and date filters."
+              description="Try clearing your search query or adjusting the order type, status, and date filters."
               action={
                 hasFilters && (
                   <button
@@ -217,48 +229,68 @@ export function InvoicesPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Invoice # / ID</th>
-                  <th className="px-5 py-3">Customer</th>
-                  <th className="px-5 py-3">Date</th>
-                  <th className="px-5 py-3">Method</th>
-                  <th className="px-5 py-3 text-right">Amount</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-4 py-3">Invoice ID</th>
+                  <th className="px-4 py-3">Customer Name</th>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Order Type</th>
+                  <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3">Payment Method</th>
+                  <th className="px-4 py-3">Payment Status</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredInvoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-slate-50/70">
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-slate-900">{inv.invoiceNumber}</p>
+                    <td className="px-4 py-3.5">
+                      <Link
+                        to={`/invoices/${inv.id}`}
+                        className="font-semibold text-indigo-600 hover:underline"
+                      >
+                        {inv.invoiceNumber}
+                      </Link>
                       <p className="text-[11px] text-slate-400">{inv.id}</p>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
                       <p className="font-medium text-slate-800">{inv.customerName}</p>
-                      <p className="text-xs text-slate-500">{inv.sourceLabel || 'Counter'}</p>
+                      <p className="text-xs text-slate-500">{inv.customerPhone || '—'}</p>
                     </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-600">
+                    <td className="px-4 py-3.5 text-xs text-slate-600">
                       {formatDateTime(inv.invoiceDate)}
                     </td>
-                    <td className="px-5 py-3.5 text-xs font-medium text-slate-700">
-                      {inv.paymentMethod}
+                    <td className="px-4 py-3.5">
+                      <p className="text-xs font-semibold text-slate-800">
+                        {inv.orderType || 'Restaurant'}
+                      </p>
+                      <p className="text-[11px] text-slate-500">{inv.sourceLabel || 'Counter'}</p>
                     </td>
-                    <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-slate-900">
+                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-slate-900">
                       {formatCurrency(inv.grandTotal)}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5 text-xs font-medium text-slate-700">
+                      {inv.paymentMethod}
+                    </td>
+                    <td className="px-4 py-3.5">
                       <StatusBadge status={inv.paymentStatus} />
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
                       <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setViewingInvoiceId(inv.id)}
+                        <Link
+                          to={`/invoices/${inv.id}`}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                          title="View & Print Invoice"
+                          title="Open Invoice Details"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           View
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickPrint(inv)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                          title="Print Invoice"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Print
                         </button>
                         {inv.paymentStatus !== 'Paid' && (
                           <button
@@ -287,7 +319,7 @@ export function InvoicesPage() {
             <div className="no-print flex items-center justify-between border-b border-slate-200 px-6 py-3.5">
               <div className="flex items-center gap-3">
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Invoice Details · {viewingInvoice.invoiceNumber}
+                  Invoice Preview · {viewingInvoice.invoiceNumber}
                 </h3>
                 <Link
                   to={`/transactions?invoice=${encodeURIComponent(viewingInvoice.invoiceNumber)}`}
@@ -296,38 +328,21 @@ export function InvoicesPage() {
                   View Transactions →
                 </Link>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDownloadInvoice(viewingInvoice)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Download CSV
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  Print
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewingInvoiceId(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                  aria-label="Close invoice preview"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setViewingInvoiceId(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close invoice preview"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
             <div className="p-2 sm:p-4 print:p-0">
               <PrintableInvoice
                 invoice={viewingInvoice}
                 businessInfo={state.businessInfo}
                 transactions={state.transactions}
+                showBackToBilling
               />
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeftRight,
   BarChart3,
   Building2,
@@ -7,6 +8,7 @@ import {
   FileText,
   LayoutDashboard,
   Package,
+  PackagePlus,
   Receipt,
   X,
 } from 'lucide-react';
@@ -22,16 +24,23 @@ const NAV_GROUPS = [
   {
     label: 'Billing & Finance',
     items: [
-      { to: '/billing', label: 'Billing & Checkout', icon: Receipt },
+      { to: '/billing', label: 'Billing & Create Invoice', icon: Receipt, end: true },
       { to: '/invoices', label: 'Invoice History', icon: FileText },
       { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
     ],
   },
   {
-    label: 'Stock & Analytics',
+    label: 'Inventory & Stock',
     items: [
-      { to: '/inventory', label: 'Inventory', icon: Package },
-      { to: '/reports', label: 'Sales & Reports', icon: BarChart3 },
+      { to: '/inventory', label: 'Inventory Dashboard', icon: Package, end: true },
+      { to: '/inventory/add', label: 'Add Stock', icon: PackagePlus },
+      { to: '/inventory/alerts', label: 'Low Stock Alerts', icon: AlertTriangle },
+    ],
+  },
+  {
+    label: 'Sales & Reports',
+    items: [
+      { to: '/reports', label: 'Sales & Revenue Reports', icon: BarChart3, end: true },
     ],
   },
 ];
